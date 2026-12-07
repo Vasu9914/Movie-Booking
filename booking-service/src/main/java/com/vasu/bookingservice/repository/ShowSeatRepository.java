@@ -7,6 +7,7 @@ import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
 import java.util.List;
@@ -32,6 +33,7 @@ public interface ShowSeatRepository extends JpaRepository<ShowSeat, Long> {
 
     @Modifying
     @Query("UPDATE ShowSeat s SET s.status = com.vasu.bookingservice.enums.SeatStatus.AVAILABLE, s.reservedUntil = null, s.bookingId = null WHERE s.status = com.vasu.bookingservice.enums.SeatStatus.HELD AND s.reservedUntil < CURRENT_TIMESTAMP AND s.bookingId IS NULL")
+    @Transactional
     int expireHolds();
 
     @Modifying

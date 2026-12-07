@@ -7,13 +7,17 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
 import javax.crypto.SecretKey;
+import java.security.KeyFactory;
+import java.security.PrivateKey;
+import java.security.spec.PKCS8EncodedKeySpec;
 import java.nio.charset.StandardCharsets;
+import java.time.Instant;
+import java.util.Base64;
 import java.util.Date;
 
 /**
  * JWT utility for the API Gateway.
- * Handles user token validation and service-to-service token generation/validation.
- * This replaces the shared common module's CommonJwtUtil.
+ * Validates user JWTs sent to the gateway.
  */
 @Component
 public class JwtUtil {
@@ -21,7 +25,8 @@ public class JwtUtil {
     @Value("${jwt.secret}")
     private String secret;
 
-    private static final long SERVICE_TOKEN_TTL_MS = 60000; // 1 minute
+    @Value("${jwt.internal-private-key-base64}")
+    private String internalPrivateKeyBase64;
 
     private SecretKey getSigningKey() {
         byte[] keyBytes = secret.getBytes(StandardCharsets.UTF_8);
@@ -39,37 +44,40 @@ public class JwtUtil {
                 .getPayload();
     }
 
-    /**
-     * Validates a service-to-service JWT token and returns the service name if valid.
-     */
-    public String validateServiceToken(String token) {
+    public String createDownstreamUserToken(Claims userClaims) {
+        Instant now = Instant.now();
+        return Jwts.builder()
+                .issuer("api-gateway")
+                .subject(userClaims.getSubject())
+                .claim("email", userClaims.get("email", String.class))
+                .claim("role", userClaims.get("role", String.class))
+                .claim("principal_type", "user")
+                .issuedAt(Date.from(now))
+                .expiration(Date.from(now.plusSeconds(300)))
+                .signWith(getInternalPrivateKey())
+                .compact();
+    }
+
+    public String createServiceToken(String serviceName) {
+        Instant now = Instant.now();
+        return Jwts.builder()
+                .issuer("api-gateway")
+                .subject(serviceName)
+                .claim("principal_type", "service")
+                .claim("role", "SERVICE")
+                .issuedAt(Date.from(now))
+                .expiration(Date.from(now.plusSeconds(120)))
+                .signWith(getInternalPrivateKey())
+                .compact();
+    }
+
+    private PrivateKey getInternalPrivateKey() {
         try {
-            Claims claims = Jwts.parser()
-                    .verifyWith(getSigningKey())
-                    .build()
-                    .parseSignedClaims(token)
-                    .getPayload();
-            String type = claims.get("type", String.class);
-            if ("service-to-service".equals(type)) {
-                return claims.get("service", String.class);
-            }
-            return null;
+            byte[] keyBytes = Base64.getDecoder().decode(internalPrivateKeyBase64);
+            return KeyFactory.getInstance("RSA").generatePrivate(new PKCS8EncodedKeySpec(keyBytes));
         } catch (Exception e) {
-            return null;
+            throw new IllegalStateException("Gateway internal JWT private key is not configured correctly", e);
         }
     }
 
-    /**
-     * Generates a short-lived service-to-service JWT token.
-     */
-    public String generateServiceToken(String serviceName) {
-        return Jwts.builder()
-                .subject(serviceName)
-                .claim("service", serviceName)
-                .claim("type", "service-to-service")
-                .issuedAt(new Date())
-                .expiration(new Date(System.currentTimeMillis() + SERVICE_TOKEN_TTL_MS))
-                .signWith(getSigningKey())
-                .compact();
-    }
 }

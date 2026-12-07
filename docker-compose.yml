@@ -112,7 +112,10 @@ services:
     ports:
       - "8080:8080"
     environment:
-      - JWT_SECRET=${JWT_SECRET:-your-secret-key-change-this-in-production}
+      - JWT_SECRET=${JWT_SECRET:?Set JWT_SECRET in the project .env file}
+      - JWT_INTERNAL_PRIVATE_KEY_BASE64=${JWT_INTERNAL_PRIVATE_KEY_BASE64:-}
+      - JWT_INTERNAL_PUBLIC_KEY_BASE64=${JWT_INTERNAL_PUBLIC_KEY_BASE64:-}
+      - SERVICE_AUTH_SECRET=${SERVICE_AUTH_SECRET:-}
     depends_on:
       - user-service
       - movie-service
@@ -130,7 +133,10 @@ services:
     ports:
       - "8081:8081"
     environment:
+      - JWT_INTERNAL_PUBLIC_KEY_BASE64=${JWT_INTERNAL_PUBLIC_KEY_BASE64:-}
+      - SERVICE_AUTH_SECRET=${SERVICE_AUTH_SECRET:-}
       - SPRING_PROFILES_ACTIVE=dev
+      - JWT_SECRET=${JWT_SECRET:?Set JWT_SECRET in the project .env file}
       - SPRING_DATASOURCE_URL=jdbc:mysql://mysql-user:3306/user_db?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC
       - SPRING_DATASOURCE_USERNAME=root
       - SPRING_DATASOURCE_PASSWORD=${DB_PASSWORD:-root}
@@ -147,6 +153,8 @@ services:
     ports:
       - "8082:8082"
     environment:
+      - JWT_INTERNAL_PUBLIC_KEY_BASE64=${JWT_INTERNAL_PUBLIC_KEY_BASE64:-}
+      - SERVICE_AUTH_SECRET=${SERVICE_AUTH_SECRET:-}
       - SPRING_PROFILES_ACTIVE=dev
       - SPRING_DATASOURCE_URL=jdbc:mysql://mysql-movie:3306/movie_db?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC
       - SPRING_DATASOURCE_USERNAME=root
@@ -167,6 +175,9 @@ services:
     ports:
       - "8083:8083"
     environment:
+      - JWT_INTERNAL_PUBLIC_KEY_BASE64=${JWT_INTERNAL_PUBLIC_KEY_BASE64:-}
+      - SERVICE_AUTH_SECRET=${SERVICE_AUTH_SECRET:-}
+      - GATEWAY_URL=http://api-gateway:8080
       - SPRING_PROFILES_ACTIVE=dev
       - SPRING_DATASOURCE_URL=jdbc:mysql://mysql-booking:3306/booking_db?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC
       - SPRING_DATASOURCE_USERNAME=root
@@ -191,6 +202,9 @@ services:
     ports:
       - "8084:8084"
     environment:
+      - JWT_INTERNAL_PUBLIC_KEY_BASE64=${JWT_INTERNAL_PUBLIC_KEY_BASE64:-}
+      - SERVICE_AUTH_SECRET=${SERVICE_AUTH_SECRET:-}
+      - GATEWAY_URL=http://api-gateway:8080
       - SPRING_DATASOURCE_URL=jdbc:mysql://mysql-payment:3306/payment_db?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC
       - SPRING_DATASOURCE_USERNAME=root
       - SPRING_DATASOURCE_PASSWORD=${DB_PASSWORD:-root}
@@ -198,11 +212,18 @@ services:
       - SPRING_RABBITMQ_PORT=5672
       - SPRING_RABBITMQ_USERNAME=guest
       - SPRING_RABBITMQ_PASSWORD=guest
+      - BOOKING_SERVICE_URL=http://booking-service:8083
+      - RAZORPAY_ENABLED=${RAZORPAY_ENABLED:-false}
+      - RAZORPAY_KEY_ID=${RAZORPAY_KEY_ID:-}
+      - RAZORPAY_KEY_SECRET=${RAZORPAY_KEY_SECRET:-}
+      - RAZORPAY_WEBHOOK_SECRET=${RAZORPAY_WEBHOOK_SECRET:-}
     depends_on:
       mysql-payment:
         condition: service_healthy
       rabbitmq:
         condition: service_healthy
+      booking-service:
+        condition: service_started
 
   notification-service:
     build:
@@ -213,6 +234,8 @@ services:
     ports:
       - "8085:8085"
     environment:
+      - JWT_INTERNAL_PUBLIC_KEY_BASE64=${JWT_INTERNAL_PUBLIC_KEY_BASE64:-}
+      - SERVICE_AUTH_SECRET=${SERVICE_AUTH_SECRET:-}
       - SPRING_DATASOURCE_URL=jdbc:mysql://mysql-notification:3306/notification_db?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC
       - SPRING_DATASOURCE_USERNAME=root
       - SPRING_DATASOURCE_PASSWORD=${DB_PASSWORD:-root}

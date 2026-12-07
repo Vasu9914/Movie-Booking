@@ -7,6 +7,7 @@ import org.springframework.cloud.gateway.filter.GatewayFilterChain;
 import org.springframework.cloud.gateway.filter.GlobalFilter;
 import org.springframework.core.Ordered;
 import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.server.reactive.ServerHttpRequest;
 import org.springframework.http.server.reactive.ServerHttpResponse;
@@ -14,6 +15,8 @@ import org.springframework.stereotype.Component;
 import org.springframework.web.server.ServerWebExchange;
 import reactor.core.publisher.Mono;
 
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
 import java.util.List;
 
 /**
@@ -28,6 +31,9 @@ public class AuthenticationFilter implements GlobalFilter, Ordered {
 
     @Value("${gateway.public-paths:/api/auth/**,/actuator/**,/v3/api-docs/**,/swagger-ui/**,/swagger-ui.html}")
     private String publicPathsProperty;
+
+    @Value("${gateway.service-auth-secret:}")
+    private String serviceAuthSecret;
 
     private List<String> publicPaths;
 
@@ -44,6 +50,15 @@ public class AuthenticationFilter implements GlobalFilter, Ordered {
     public Mono<Void> filter(ServerWebExchange exchange, GatewayFilterChain chain) {
         ServerHttpRequest request = exchange.getRequest();
         String path = request.getURI().getPath();
+
+        if ("/internal/token".equals(path) && HttpMethod.POST.equals(request.getMethod())) {
+            return issueServiceToken(exchange);
+        }
+
+        // Browser CORS preflight requests do not include the user's bearer token.
+        if (HttpMethod.OPTIONS.equals(request.getMethod())) {
+            return chain.filter(exchange);
+        }
 
         // Initialize public paths lazily
         if (publicPaths == null) {
@@ -69,8 +84,10 @@ public class AuthenticationFilter implements GlobalFilter, Ordered {
             // Extract user info and add to request headers for downstream services
             String userId = claims.getSubject();
             String email = claims.get("email", String.class);
+            String downstreamToken = jwtUtil.createDownstreamUserToken(claims);
             
             ServerHttpRequest modifiedRequest = request.mutate()
+                    .headers(headers -> headers.setBearerAuth(downstreamToken))
                     .header("X-User-Id", userId != null ? userId : "")
                     .header("X-User-Email", email != null ? email : "")
                     .build();
@@ -79,6 +96,30 @@ public class AuthenticationFilter implements GlobalFilter, Ordered {
         } catch (Exception e) {
             return unauthorized(exchange.getResponse());
         }
+    }
+
+    private Mono<Void> issueServiceToken(ServerWebExchange exchange) {
+        String serviceName = exchange.getRequest().getHeaders().getFirst("X-Service-Name");
+        String suppliedSecret = exchange.getRequest().getHeaders().getFirst("X-Service-Secret");
+        if (serviceName == null
+                || !List.of("booking-service", "payment-service").contains(serviceName)
+                || !matchesServiceSecret(suppliedSecret)) {
+            return unauthorized(exchange.getResponse());
+        }
+
+        String token = jwtUtil.createServiceToken(serviceName);
+        ServerHttpResponse response = exchange.getResponse();
+        response.setStatusCode(org.springframework.http.HttpStatus.OK);
+        response.getHeaders().set(HttpHeaders.CONTENT_TYPE, "text/plain;charset=UTF-8");
+        return response.writeWith(Mono.just(response.bufferFactory().wrap(token.getBytes(StandardCharsets.UTF_8))));
+    }
+
+    private boolean matchesServiceSecret(String suppliedSecret) {
+        if (serviceAuthSecret == null || serviceAuthSecret.isBlank() || suppliedSecret == null) {
+            return false;
+        }
+        return MessageDigest.isEqual(serviceAuthSecret.getBytes(StandardCharsets.UTF_8),
+                suppliedSecret.getBytes(StandardCharsets.UTF_8));
     }
 
     private boolean isPublicPath(String path) {

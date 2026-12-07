@@ -126,7 +126,8 @@ site/jacoco/
 # Postman (entire folder excluded from repo)
 postman/
 .postman/
-
+Movie-Booking.postman_collection.json
+Movie-Booking.postman_environment.json
 # -----------------
 # Junie agent files (plans, sessions, settings)
 .junie/

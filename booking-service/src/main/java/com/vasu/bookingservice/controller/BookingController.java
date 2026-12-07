@@ -10,6 +10,7 @@ import com.vasu.bookingservice.dto.response.HoldResponse;
 import com.vasu.bookingservice.dto.response.SeatResponse;
 import com.vasu.bookingservice.dto.response.UserHoldInfo;
 import com.vasu.bookingservice.service.BookingService;
+import com.vasu.bookingservice.security.CurrentUser;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Pageable;
@@ -56,7 +57,7 @@ public class BookingController {
 
     @PostMapping("/api/bookings")
     @ResponseStatus(HttpStatus.CREATED)
-    public BookingResponse createBooking(@RequestHeader("X-User-Id") Long userId,
+    public BookingResponse createBooking(@CurrentUser Long userId,
                                           @Valid @RequestBody BookingCreateRequest request) {
         return bookingService.createBooking(userId, request);
     }
@@ -68,7 +69,7 @@ public class BookingController {
 
     @GetMapping("/api/bookings/me")
     public PageResponse<BookingResponse> getUserBookings(
-            @RequestHeader("X-User-Id") Long userId,
+            @CurrentUser Long userId,
             @PageableDefault(size = 20) Pageable pageable) {
         return bookingService.getUserBookings(userId, pageable);
     }
@@ -90,13 +91,13 @@ public class BookingController {
     }
 
     @GetMapping("/api/bookings/holds/me")
-    public List<UserHoldInfo> getUserActiveHolds(@RequestHeader("X-User-Id") Long userId) {
+    public List<UserHoldInfo> getUserActiveHolds(@CurrentUser Long userId) {
         return bookingService.getUserActiveHolds(userId);
     }
 
     @DeleteMapping("/api/bookings/holds/me")
     @ResponseStatus(HttpStatus.NO_CONTENT)
-    public void releaseAllUserHolds(@RequestHeader("X-User-Id") Long userId) {
+    public void releaseAllUserHolds(@CurrentUser Long userId) {
         bookingService.releaseAllUserHolds(userId);
     }
 }

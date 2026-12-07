@@ -6,6 +6,7 @@ import com.vasu.bookingservice.entity.Booking;
 import com.vasu.bookingservice.enums.BookingStatus;
 import com.vasu.bookingservice.repository.BookingRepository;
 import com.vasu.bookingservice.repository.ShowSeatRepository;
+import com.vasu.bookingservice.security.GatewayServiceTokenProvider;
 import com.vasu.bookingservice.service.BookingService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -38,6 +39,7 @@ public class BookingReconciliationScheduler {
     private final BookingRepository bookingRepository;
     private final BookingService bookingService;
     private final ShowSeatRepository showSeatRepository;
+    private final GatewayServiceTokenProvider tokenProvider;
 
     @Scheduled(fixedDelay = 60000)
     public void reconcilePendingBookings() {
@@ -134,6 +136,7 @@ public class BookingReconciliationScheduler {
             HttpRequest request = HttpRequest.newBuilder()
                     .uri(URI.create(url))
                     .timeout(Duration.ofSeconds(10))
+                    .header("Authorization", "Bearer " + tokenProvider.getToken())
                     .GET()
                     .build();
             HttpResponse<String> response = httpClient.send(request, HttpResponse.BodyHandlers.ofString());

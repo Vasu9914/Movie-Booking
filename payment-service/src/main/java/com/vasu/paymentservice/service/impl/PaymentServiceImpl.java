@@ -18,6 +18,7 @@ import com.vasu.paymentservice.event.PaymentEvent;
 import com.vasu.paymentservice.event.PaymentEventPublisher;
 import com.vasu.paymentservice.event.RefundEvent;
 import com.vasu.paymentservice.exception.ResourceNotFoundException;
+import com.vasu.paymentservice.exception.UpstreamServiceException;
 import com.vasu.paymentservice.mapper.PaymentMapper;
 import com.vasu.paymentservice.repository.PaymentRepository;
 import com.vasu.paymentservice.repository.RefundRepository;
@@ -30,6 +31,10 @@ import org.springframework.http.*;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.client.RestTemplate;
+import org.springframework.web.client.HttpClientErrorException;
+import org.springframework.web.client.HttpStatusCodeException;
+import org.springframework.web.client.ResourceAccessException;
+import org.springframework.web.client.RestClientException;
 
 import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
@@ -69,16 +74,18 @@ public class PaymentServiceImpl implements PaymentService {
 
     @Override
     public PaymentResponse initiatePayment(PaymentRequest request) {
+        log.info("Payment initiation received: bookingReference={}, userId={}, currency={}",
+                request.getBookingReference(), request.getUserId(), request.getCurrency());
         Payment existing = paymentRepository.findByIdempotencyKey(request.getIdempotencyKey()).orElse(null);
         if (existing != null) {
+            log.info("Returning existing payment for idempotency key: paymentReference={}, bookingReference={}",
+                    existing.getPaymentReference(), request.getBookingReference());
             return paymentMapper.toPaymentResponse(existing);
         }
 
         // Fetch the booking from the booking service to get the authoritative amount
+        log.info("Fetching booking amount from booking service: bookingReference={}", request.getBookingReference());
         BigDecimal amount = fetchBookingAmount(request.getBookingReference());
-        if (amount == null) {
-            throw new ResourceNotFoundException("Booking not found: " + request.getBookingReference());
-        }
 
         Payment payment = Payment.builder()
                 .paymentReference(UUID.randomUUID().toString())
@@ -89,7 +96,11 @@ public class PaymentServiceImpl implements PaymentService {
                 .currency(request.getCurrency())
                 .status(PaymentStatus.PENDING)
                 .build();
-        return paymentMapper.toPaymentResponse(paymentRepository.save(payment));
+        Payment savedPayment = paymentRepository.save(payment);
+        log.info("Payment initiated: paymentReference={}, bookingReference={}, amount={}, currency={}",
+                savedPayment.getPaymentReference(), savedPayment.getBookingReference(),
+                savedPayment.getAmount(), savedPayment.getCurrency());
+        return paymentMapper.toPaymentResponse(savedPayment);
     }
 
     /**
@@ -112,13 +123,30 @@ public class PaymentServiceImpl implements PaymentService {
             if (response.getStatusCode().is2xxSuccessful() && response.getBody() != null) {
                 Object totalAmount = response.getBody().get("totalAmount");
                 if (totalAmount != null) {
-                    return new BigDecimal(totalAmount.toString());
+                    BigDecimal amount = new BigDecimal(totalAmount.toString());
+                    log.info("Booking amount fetched: bookingReference={}, amount={}", bookingReference, amount);
+                    return amount;
                 }
             }
-        } catch (Exception e) {
-            log.error("Failed to fetch booking amount for {}: {}", bookingReference, e.getMessage());
+            throw new UpstreamServiceException("Booking service returned no totalAmount for booking " + bookingReference);
+        } catch (HttpClientErrorException.NotFound e) {
+            log.warn("Booking service reports booking not found: bookingReference={}", bookingReference);
+            throw new ResourceNotFoundException("Booking not found: " + bookingReference);
+        } catch (HttpStatusCodeException e) {
+            log.error("Booking lookup failed: bookingReference={}, upstreamStatus={}, response={}",
+                    bookingReference, e.getStatusCode(), e.getResponseBodyAsString(), e);
+            throw new UpstreamServiceException("Booking service returned HTTP " + e.getStatusCode().value()
+                    + " while looking up booking " + bookingReference);
+        } catch (ResourceAccessException e) {
+            log.error("Cannot connect to booking service: bookingReference={}, serviceUrl={}",
+                    bookingReference, bookingServiceUrl, e);
+            throw new UpstreamServiceException("Payment could not be initiated because the booking service is unreachable. "
+                    + "Check that booking-service is running and BOOKING_SERVICE_URL is configured correctly.");
+        } catch (RestClientException | NumberFormatException e) {
+            log.error("Could not read booking amount: bookingReference={}", bookingReference, e);
+            throw new UpstreamServiceException("Payment could not be initiated because the booking service response "
+                    + "could not be read: " + e.getMessage());
         }
-        return null;
     }
 
     @Override

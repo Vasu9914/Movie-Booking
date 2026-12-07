@@ -10,6 +10,7 @@ import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.servlet.NoHandlerFoundException;
+import org.springframework.web.servlet.resource.NoResourceFoundException;
 
 import java.time.LocalDateTime;
 import java.util.HashMap;
@@ -80,6 +81,17 @@ public class GlobalExceptionHandler {
         return ErrorResponse.builder()
                 .status(HttpStatus.NOT_FOUND.value())
                 .message("The requested endpoint does not exist: " + ex.getHttpMethod() + " " + ex.getRequestURL())
+                .timestamp(LocalDateTime.now())
+                .build();
+    }
+
+    @ExceptionHandler(NoResourceFoundException.class)
+    @ResponseStatus(HttpStatus.NOT_FOUND)
+    public ErrorResponse handleNoResourceFoundException(NoResourceFoundException ex) {
+        log.warn("No endpoint or static resource found for path: {}", ex.getResourcePath());
+        return ErrorResponse.builder()
+                .status(HttpStatus.NOT_FOUND.value())
+                .message("The requested endpoint does not exist: " + ex.getResourcePath())
                 .timestamp(LocalDateTime.now())
                 .build();
     }

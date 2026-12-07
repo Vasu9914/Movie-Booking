@@ -24,6 +24,14 @@ public class GlobalExceptionHandler {
         return ErrorResponse.builder().status(HttpStatus.NOT_FOUND.value()).message(ex.getMessage()).timestamp(LocalDateTime.now()).build();
     }
 
+    @ExceptionHandler(UpstreamServiceException.class)
+    @ResponseStatus(HttpStatus.BAD_GATEWAY)
+    public ErrorResponse handleUpstreamService(UpstreamServiceException ex) {
+        log.error("Payment request failed because an upstream service failed: {}", ex.getMessage(), ex);
+        return ErrorResponse.builder().status(HttpStatus.BAD_GATEWAY.value())
+                .message(ex.getMessage()).timestamp(LocalDateTime.now()).build();
+    }
+
     @ExceptionHandler(DuplicatePaymentException.class)
     @ResponseStatus(HttpStatus.CONFLICT)
     public ErrorResponse handleDuplicate(DuplicatePaymentException ex) {

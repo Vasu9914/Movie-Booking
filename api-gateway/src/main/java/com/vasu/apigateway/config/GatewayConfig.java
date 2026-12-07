@@ -17,41 +17,38 @@ public class GatewayConfig {
     @Bean
     public RouteLocator customRouteLocator(RouteLocatorBuilder builder) {
         return builder.routes()
+                // Booking routes sharing /api/shows with the movie service must match first
+                .route("booking-show-seats", r -> r
+                        .path("/api/shows/*/seats")
+                        .uri("http://booking-service:8083"))
+                .route("booking-show-holds", r -> r
+                        .path("/api/shows/*/holds")
+                        .uri("http://booking-service:8083"))
+
                 // User Service routes
                 .route("user-service", r -> r
-                        .path("/api/users/**")
-                        .filters(f -> f.stripPrefix(2))
-                        .uri("http://localhost:8081"))
+                        .path("/api/auth/**", "/api/users/**")
+                        .uri("http://user-service:8081"))
                 
                 // Movie Service routes
                 .route("movie-service", r -> r
-                        .path("/api/movies/**")
-                        .filters(f -> f.stripPrefix(2))
-                        .uri("http://localhost:8082"))
+                        .path("/api/movies/**", "/api/theatres/**", "/api/screens/**", "/api/shows/**")
+                        .uri("http://movie-service:8082"))
                 
                 // Booking Service routes
                 .route("booking-service", r -> r
-                        .path("/api/bookings/**")
-                        .filters(f -> f.stripPrefix(2))
-                        .uri("http://localhost:8083"))
+                        .path("/api/bookings/**", "/api/admin/**")
+                        .uri("http://booking-service:8083"))
                 
                 // Payment Service routes
                 .route("payment-service", r -> r
-                        .path("/api/payments/**")
-                        .filters(f -> f.stripPrefix(2))
-                        .uri("http://localhost:8084"))
+                        .path("/api/payments/**", "/api/refunds/**")
+                        .uri("http://payment-service:8084"))
                 
                 // Notification Service routes
                 .route("notification-service", r -> r
                         .path("/api/notifications/**")
-                        .filters(f -> f.stripPrefix(2))
-                        .uri("http://localhost:8085"))
-                
-                // Review Service routes
-                .route("review-service", r -> r
-                        .path("/api/reviews/**")
-                        .filters(f -> f.stripPrefix(2))
-                        .uri("http://localhost:8086"))
+                        .uri("http://notification-service:8085"))
                 .build();
     }
 
